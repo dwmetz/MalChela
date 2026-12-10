@@ -1080,6 +1080,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rules-with-several-techniques" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rules With Several Techniques
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#full-strings-dump" class="md-nav__link">
+    <span class="md-ellipsis">
+      Full Strings Dump
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#cli-syntax" class="md-nav__link">
     <span class="md-ellipsis">
       🔧 CLI Syntax
@@ -1788,6 +1806,24 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rules-with-several-techniques" class="md-nav__link">
+    <span class="md-ellipsis">
+      Rules With Several Techniques
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#full-strings-dump" class="md-nav__link">
+    <span class="md-ellipsis">
+      Full Strings Dump
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#cli-syntax" class="md-nav__link">
     <span class="md-ellipsis">
       🔧 CLI Syntax
@@ -1830,6 +1866,11 @@
 <p>mStrings recursively decodes base64 content it finds — including base64 nested inside base64, up to 12 layers deep — and re-runs detection against whatever it unwraps to. When a detection only fires after peeling <strong>more than one</strong> layer, that's flagged directly on the finding (<code>⚠ found after N layers of base64 decoding</code> in the summary table, <code>Base64×N</code> in the detail table's encoding column) — a single decode is routine, but deliberate re-encoding multiple times over is itself an evasion signal worth noting.</p>
 <h3 id="encoded-string-tables">Encoded String Tables</h3>
 <p>Some malware keeps its entire payload as hundreds or thousands of encrypted, base64-alphabet strings and decodes them at runtime — the AMOS stealer stores its whole AppleScript this way, about 1,900 strings in one section.  Per-string matches are noise at that scale, and the real behavior never appears as plaintext, so no other rule fires.  When the large-base64-blob rule matches 25 or more distinct strings, mStrings adds one <strong>Encoded string table</strong> row instead: how many strings, their total size, their share of the file, and the offset range they span, mapped to T1027.013 (Encrypted/Encoded File).  Treat it as a pointer to dynamic analysis or a family-specific decoder rather than a dead end.</p>
+<h3 id="rules-with-several-techniques">Rules With Several Techniques</h3>
+<p>A detection rule can map to more than one ATT&amp;CK technique. mStrings reports every technique the rule maps to, so the summary and detail tables can show a finding under several IDs (<code>T1129, T1106</code>). In the web interface each ID is its own MITRE link.</p>
+<h3 id="full-strings-dump">Full Strings Dump</h3>
+<p>Whenever mStrings saves a report (with <code>-o</code>, from the web interface, or from <a href="../analyze/">Analyze</a>), it also saves every string it extracted from the file, not just the ones that matched a rule. The dump goes to <code>full_strings/</code> (or <code>saved_output/cases/&lt;case&gt;/full_strings/</code> with <code>--case</code>), named <code>&lt;file&gt;_strings_&lt;timestamp&gt;.txt</code> so it sorts next to its report. Each line is the offset, the encoding and the string, tab-separated. The offsets are the same ones the detail table shows, so you can find a hit in its surrounding strings. Base64 blobs mStrings decoded are listed at the end, labeled as decoded.</p>
+<p>A dump stops at 10 MB and says so on its last line. Run mstrings on the file directly to see the rest. To skip the dump, pass <code>--no-strings-dump</code>. View Reports shows dumps as plain text.</p>
 <p><img alt="MStrings" src="../../images/mstrings.png" /></p>
 <p align="center"><strong> MStrings</p>
 

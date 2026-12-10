@@ -2101,7 +2101,7 @@ def _lookups_offline() -> bool:
 
 # ── IP reputation (capped) ──────────────────────────────────────────────────
 # Analyze looks up at most this many standalone IP IOCs per run (VT, OTX,
-# GreyNoise via tiquery): a free VT key allows 4 lookups a minute and 500 a
+# GreyNoise, and NetAPI if opted in, via tiquery): a free VT key allows 4 lookups a minute and 500 a
 # day, so looking up every IP a sample references isn't an option. IPs
 # mStrings put in an "IP Address List" (blocklists, C2 pools) and public DNS
 # resolvers are never looked up. MALCHELA_IP_LOOKUPS overrides the cap
@@ -2143,10 +2143,15 @@ def _summarize_ip_results(results: list) -> tuple:
                 parts.append(f"GreyNoise: {fam}" + (f" ({det})" if det else ""))
             elif src == "OTX":
                 parts.append(f"OTX {det}" + (f" · {fam}" if fam else ""))
+            elif src == "NETAPI":
+                if det == "listed now":
+                    flagged = True
+                parts.append(f"NetAPI: {fam} ({det})")
             else:
                 parts.append(f"{src} {det or 'found'}")
         elif st == "not_found":
-            parts.append({"GN": "GreyNoise: not seen scanning, not a known service", "OTX": "OTX: no pulses"}.get(src, f"{src}: not found"))
+            parts.append({"GN": "GreyNoise: not seen scanning, not a known service", "OTX": "OTX: no pulses",
+                          "NETAPI": "NetAPI: not in the compromised IP lists"}.get(src, f"{src}: not found"))
         elif isinstance(st, dict) and "error" in st:
             parts.append(f"{src}: {st['error']}")
     return "; ".join(parts), flagged
@@ -2208,7 +2213,7 @@ def _ip_rep_note(rep: dict) -> str:
         return "Off (MALCHELA_IP_LOOKUPS=0)"
     if not looked and not skipped:
         return "No standalone public IPs to look up"
-    s = f"{looked} standalone IP(s) looked up via tiquery (VT, OTX, GreyNoise)"
+    s = f"{looked} standalone IP(s) looked up via tiquery (VT, OTX, GreyNoise, NetAPI if opted in)"
     if skipped:
         s += f"; {skipped} more not looked up (cap {rep.get('cap')}, set MALCHELA_IP_LOOKUPS to change)"
     return s + "; IP address lists and public DNS resolvers are never looked up"
@@ -3615,6 +3620,7 @@ def set_offline_mode():
 KEYLESS_OPT_IN = {
     "urlscan": {"name": "urlscan.io", "sends": "the full URL", "key_file": "url-api.txt"},
     "sm": {"name": "ScanMalware", "sends": "the host name"},
+    "netapi": {"name": "NetAPI", "sends": "the IP address, or the URL's host name"},
 }
 _KEYLESS_FILE = API_DIR / "keyless_sources.txt"
 

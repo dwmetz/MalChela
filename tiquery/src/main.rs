@@ -9,7 +9,7 @@ use futures::future::join_all;
 use hash::HashType;
 use sources::{
     AlienVaultOTX, FileScan, GoogleSafeBrowsing, HybridAnalysis, MalwareBazaar, Malshare,
-    MetaDefender, ObjectiveSee, ScanMalware, SourceResult, SourceStatus, StubSource, ThreatSource,
+    MetaDefender, NetApi, ObjectiveSee, ScanMalware, SourceResult, SourceStatus, StubSource, ThreatSource,
     Triage, GreyNoise, UrlScan, VirusTotal,
 };
 use std::io::Write as _;
@@ -23,8 +23,8 @@ struct Args {
     /// Hash (MD5/SHA1/SHA256), IP address, or URL to query
     hash: Option<String>,
 
-    /// Sources to query, comma-separated: mb,vt,otx,md,os,ha,fs,ms,tr,urlscan,gsb,sm,gn
-    /// (IPs default to vt,otx,gn; URLs to vt,urlscan,gsb,sm)
+    /// Sources to query, comma-separated: mb,vt,otx,md,os,ha,fs,ms,tr,urlscan,gsb,sm,gn,netapi
+    /// (IPs default to vt,otx,gn,netapi; URLs to vt,urlscan,gsb,sm,netapi)
     /// Default: all sources with a configured API key
     #[arg(short, long, value_delimiter = ',', value_name = "SRC")]
     sources: Option<Vec<String>>,
@@ -69,7 +69,7 @@ struct Args {
     #[arg(long, value_name = "IMAGE", conflicts_with = "hash")]
     qr: Option<String>,
 
-    /// Opt in to keyless source(s) that send lookups to a third party (saved): urlscan, sm
+    /// Opt in to keyless source(s) that send lookups to a third party (saved): urlscan, sm, netapi
     #[arg(long, value_delimiter = ',', value_name = "SRC")]
     enable_keyless: Vec<String>,
 
@@ -101,6 +101,7 @@ const IP_SOURCE_IDS: &[(&str, bool)] = &[
     ("vt",  true),
     ("otx", true),
     ("gn",  true),
+    ("netapi", false),
 ];
 
 /// Source IDs used when the input is a URL.
@@ -110,6 +111,7 @@ const URL_SOURCE_IDS: &[(&str, bool)] = &[
     ("urlscan", false),
     ("gsb",     true),
     ("sm",      false),
+    ("netapi",  false),
 ];
 
 fn default_source_ids() -> Vec<String> {
@@ -133,6 +135,7 @@ fn default_ip_source_ids() -> Vec<String> {
         .iter()
         .filter(|(id, needs_key)| {
             if !cfg.source_enabled(id) { return false; }
+            if is_keyless_opt_in(id) { return keyless_opted_in(&cfg, id); }
             if !needs_key { return true; }
             cfg.source_api_key(id)
                 .or_else(|| common_config::resolve_api_key(id))
@@ -197,6 +200,7 @@ fn is_non_public_ip(ip: &std::net::IpAddr) -> bool {
 const KEYLESS_OPT_IN: &[(&str, &str, &str)] = &[
     ("urlscan", "urlscan.io", "the full URL"),
     ("sm",      "ScanMalware", "the host name"),
+    ("netapi",  "NetAPI", "the IP address, or the URL's host name"),
 ];
 
 /// Opted in if the user said so (saved choice or tiquery.yaml), or if they set
@@ -220,12 +224,14 @@ fn is_keyless_opt_in(id: &str) -> bool {
     KEYLESS_OPT_IN.iter().any(|(k, _, _)| *k == id)
 }
 
-/// One-time notice while no choice is recorded for an opt-in keyless source.
-fn keyless_notice() {
+/// One-time notice while no choice is recorded for an opt-in keyless source
+/// among `sources` (the source set of the input type).
+fn keyless_notice(sources: &[(&str, bool)]) {
     let pending: Vec<_> = KEYLESS_OPT_IN
         .iter()
         .filter(|(id, _, _)| {
-            common_config::keyless_choice(id).is_none()
+            sources.iter().any(|(s, _)| s == id)
+                && common_config::keyless_choice(id).is_none()
                 && common_config::resolve_api_key(source_file_stem(id)).is_none()
         })
         .collect();
@@ -291,6 +297,7 @@ fn build_sources(ids: &[String], _hash_type: HashType, verbose_vt: bool) -> Vec<
             "gsb"     => Arc::new(GoogleSafeBrowsing::new(resolve("gsb"))),
             "sm"      => Arc::new(ScanMalware::new()),
             "gn"      => Arc::new(GreyNoise::new(resolve("gn"))),
+            "netapi"  => Arc::new(NetApi::new()),
             other => Arc::new(StubSource::new(other)),
         };
         out.push(src);
@@ -747,9 +754,12 @@ async fn main() -> Result<()> {
         .sources
         .unwrap_or_else(|| {
             if is_url {
-                if !common_config::is_offline_mode() { keyless_notice(); }
+                if !common_config::is_offline_mode() { keyless_notice(URL_SOURCE_IDS); }
                 default_url_source_ids()
-            } else if ip_input.is_some() { default_ip_source_ids() } else { default_source_ids() }
+            } else if ip_input.is_some() {
+                if !common_config::is_offline_mode() { keyless_notice(IP_SOURCE_IDS); }
+                default_ip_source_ids()
+            } else { default_source_ids() }
         });
 
     // If ObjectiveSee is requested and hash is SHA256, warm the cache sequentially first
@@ -910,12 +920,19 @@ async fn main() -> Result<()> {
 
 #[cfg(test)]
 mod keyless_tests {
-    use super::{is_keyless_opt_in, URL_SOURCE_IDS};
+    use super::{is_keyless_opt_in, IP_SOURCE_IDS, URL_SOURCE_IDS};
 
     #[test]
     fn scanmalware_is_a_url_source_and_opt_in() {
         assert!(URL_SOURCE_IDS.iter().any(|(id, _)| *id == "sm"));
         assert!(is_keyless_opt_in("sm"));
+    }
+
+    #[test]
+    fn netapi_is_an_ip_and_url_source_and_opt_in() {
+        assert!(IP_SOURCE_IDS.iter().any(|(id, _)| *id == "netapi"));
+        assert!(URL_SOURCE_IDS.iter().any(|(id, _)| *id == "netapi"));
+        assert!(is_keyless_opt_in("netapi"));
     }
 }
 

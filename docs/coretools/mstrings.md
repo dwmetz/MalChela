@@ -24,6 +24,16 @@ mStrings recursively decodes base64 content it finds — including base64 nested
 
 Some malware keeps its entire payload as hundreds or thousands of encrypted, base64-alphabet strings and decodes them at runtime — the AMOS stealer stores its whole AppleScript this way, about 1,900 strings in one section.  Per-string matches are noise at that scale, and the real behavior never appears as plaintext, so no other rule fires.  When the large-base64-blob rule matches 25 or more distinct strings, mStrings adds one **Encoded string table** row instead: how many strings, their total size, their share of the file, and the offset range they span, mapped to T1027.013 (Encrypted/Encoded File).  Treat it as a pointer to dynamic analysis or a family-specific decoder rather than a dead end.
 
+### Rules With Several Techniques
+
+A detection rule can map to more than one ATT&CK technique. mStrings reports every technique the rule maps to, so the summary and detail tables can show a finding under several IDs (`T1129, T1106`). In the web interface each ID is its own MITRE link.
+
+### Full Strings Dump
+
+Whenever mStrings saves a report (with `-o`, from the web interface, or from [Analyze](analyze.md)), it also saves every string it extracted from the file, not just the ones that matched a rule. The dump goes to `full_strings/` (or `saved_output/cases/<case>/full_strings/` with `--case`), named `<file>_strings_<timestamp>.txt` so it sorts next to its report. Each line is the offset, the encoding and the string, tab-separated. The offsets are the same ones the detail table shows, so you can find a hit in its surrounding strings. Base64 blobs mStrings decoded are listed at the end, labeled as decoded.
+
+A dump stops at 10 MB and says so on its last line. Run mstrings on the file directly to see the rest. To skip the dump, pass `--no-strings-dump`. View Reports shows dumps as plain text.
+
 ![MStrings](../images/mstrings.png)
 
 <p align="center"><strong> MStrings</p>

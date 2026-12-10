@@ -2227,11 +2227,12 @@ function renderInputPanel(id, tool) {
             ${tiSourceChk('urlscan', 'urlscan.io', '(no key · opt-in)')}
             ${tiSourceChk('gsb', 'Google Safe Browsing')}
             ${tiSourceChk('sm', 'ScanMalware', '(no key · opt-in)')}
+            ${tiSourceChk('netapi', 'NetAPI', '(no key · opt-in)')}
           </div>
           <div class="ti-keyless-note" style="font-size:10px;color:var(--text-dim);line-height:1.6;border-left:2px solid var(--border);padding:4px 8px;margin-bottom:8px">
             <strong style="color:var(--text-primary)">Keyless sources are opt-in.</strong>
             They need no account, but they send what you look up to a third party
-            (urlscan.io receives the full URL, including any query string; ScanMalware receives the host name).
+            (urlscan.io receives the full URL, including any query string; ScanMalware and NetAPI receive the host name).
             Your choice is remembered; change it here or under Configuration.
           </div>
         </div>
@@ -2243,6 +2244,12 @@ function renderInputPanel(id, tool) {
             ${tiSourceChk('vt-ip', 'VirusTotal', 'reputation · ASN')}
             ${tiSourceChk('otx-ip', 'AlienVault OTX', 'pulses')}
             ${tiSourceChk('gn', 'GreyNoise', 'scanner / known-benign')}
+            ${tiSourceChk('netapi-ip', 'NetAPI', '(no key · opt-in)')}
+          </div>
+          <div class="ti-keyless-note" style="font-size:10px;color:var(--text-dim);line-height:1.6;border-left:2px solid var(--border);padding:4px 8px;margin-bottom:8px">
+            <strong style="color:var(--text-primary)">Keyless sources are opt-in.</strong>
+            NetAPI needs no account, but it receives the IP address you look up.
+            Your choice is remembered; change it here or under Configuration.
           </div>
         </div>
         <div id="ti-hash-options">
@@ -2603,14 +2610,17 @@ async function loadKeylessStatus() {
     const data = await api('/keyless_sources');
     if (!data?.success) return;
     for (const src of data.sources) {
-      const chk = document.getElementById(`ti-src-${src.id}`);
-      if (!chk || chk.dataset.keylessBound) continue;
-      chk.checked = !!src.enabled;
-      chk.dataset.keylessBound = '1';
-      chk.title = `${src.name} receives ${src.sends}`;
-      const note = document.getElementById(`ti-src-note-${src.id}`);
-      if (note) note.textContent = src.has_key ? '(key configured)' : '(no key · opt-in)';
-      chk.addEventListener('change', () => setKeylessChoice(src.id, chk.checked, chk));
+      // A source in both the URL and the IP panel has a second checkbox, <id>-ip.
+      for (const domId of [src.id, `${src.id}-ip`]) {
+        const chk = document.getElementById(`ti-src-${domId}`);
+        if (!chk || chk.dataset.keylessBound) continue;
+        chk.checked = !!src.enabled;
+        chk.dataset.keylessBound = '1';
+        chk.title = `${src.name} receives ${src.sends}`;
+        const note = document.getElementById(`ti-src-note-${domId}`);
+        if (note) note.textContent = src.has_key ? '(key configured)' : '(no key · opt-in)';
+        chk.addEventListener('change', () => setKeylessChoice(src.id, chk.checked, chk));
+      }
     }
   } catch (e) { /* non-fatal: checkbox stays as rendered */ }
 }
@@ -2620,7 +2630,7 @@ async function setKeylessChoice(id, enabled, chk) {
     const data = await api('/keyless_sources', { method: 'POST', body: JSON.stringify({ id, enabled }) });
     if (!data?.success) throw new Error(data?.error || 'save failed');
     showToast(enabled ? `${id}: opted in (choice saved)` : `${id}: opted out (choice saved)`, 'success');
-    document.querySelectorAll(`#ti-src-${id}, #cfg-keyless-${id}`).forEach(el => { if (el !== chk) el.checked = enabled; });
+    document.querySelectorAll(`#ti-src-${id}, #ti-src-${id}-ip, #cfg-keyless-${id}`).forEach(el => { if (el !== chk) el.checked = enabled; });
   } catch (e) {
     showToast(`Could not save ${id} choice: ${e.message}`, 'error');
     if (chk) chk.checked = !enabled;
@@ -2842,9 +2852,9 @@ async function runTool(btnEl) {
     // Collect enabled source IDs — URL/QR mode uses a separate source set
     const isUrlMode = tiMode === 'url' || tiMode === 'qr';
     const sourceDefs = isUrlMode
-      ? [['vt','vt-url'], ['urlscan','urlscan'], ['gsb','gsb'], ['sm','sm']]
+      ? [['vt','vt-url'], ['urlscan','urlscan'], ['gsb','gsb'], ['sm','sm'], ['netapi','netapi']]
       : tiMode === 'ip'
-      ? [['vt','vt-ip'], ['otx','otx-ip'], ['gn','gn']]
+      ? [['vt','vt-ip'], ['otx','otx-ip'], ['gn','gn'], ['netapi','netapi-ip']]
       : ['mb','vt','otx','md','ha','tr','fs','ms','os'].map(id => [id, id]);
     const sources = sourceDefs.filter(([, domId]) => {
       const chk = document.getElementById(`ti-src-${domId}`);
@@ -2863,7 +2873,7 @@ async function runTool(btnEl) {
     } else if (tiMode === 'ip') {
       const ip = document.getElementById('ti-ip-input')?.value.trim();
       if (!ip) { showToast('Enter an IP address first', 'error'); return; }
-      if (!sources) { showToast('No IP source has an API key: add one under API Keys', 'error'); return; }
+      if (!sources) { showToast('No IP source selected: add an API key under API Keys, or opt in to NetAPI', 'error'); return; }
       body = { ip, sources };
       target = ip;
     } else if (tiMode === 'bulk') {
@@ -3449,6 +3459,7 @@ function renderTiqueryOutput(text, stderr) {
 //   VT  — "bad/total" engines (malicious + suspicious)
 //   OTX — "N pulses": the address is discussed, which is context, not a verdict
 //   GN  — classification (benign / malicious / unknown); RIOT = known benign service
+//   NETAPI — "listed now" (attacked NetAPI's sensors in the last 48 hours) or "listed before"
 function tiIpVerdict(row) {
   const st  = (row.status || '').toUpperCase();
   const det = (row.detections || '').trim();
@@ -3471,6 +3482,11 @@ function tiIpVerdict(row) {
     return m && +m[1] > 0
       ? { kind: 'note', label: `IN ${m[1]} PULSE${+m[1] === 1 ? '' : 'S'}`, color: 'var(--orange)' }
       : { kind: 'none', label: 'NO PULSES', color: 'var(--text-dim)' };
+  }
+  if (src === 'NETAPI') {
+    return /^listed now$/i.test(det)
+      ? { kind: 'bad', label: 'LISTED NOW', color: 'var(--red)' }
+      : { kind: 'note', label: 'LISTED BEFORE', color: 'var(--orange)' };
   }
   return { kind: 'note', label: st, color: 'var(--text-primary)' };
 }
@@ -3495,7 +3511,7 @@ function parseTiqueryRows(lines) {
   // Fallback: regex match on known source IDs
   if (!colPositions.length) {
     for (const line of lines) {
-      const m = line.match(/^\s*(MB|VT|OTX|MD|HA|FS|MS|TR|OS|URLSCAN|GSB|SM|GN)\s+(\S+)\s+(.*?)\s{2,}(\S.*?)\s{2,}(https?:\S+|-)\s*$/);
+      const m = line.match(/^\s*(MB|VT|OTX|MD|HA|FS|MS|TR|OS|URLSCAN|GSB|SM|GN|NETAPI)\s+(\S+)\s+(.*?)\s{2,}(\S.*?)\s{2,}(https?:\S+|-)\s*$/);
       if (m) rows.push({ source: m[1], status: m[2], family: m[3].trim(), detections: m[4].trim(), reference: m[5].trim() });
     }
     return rows;

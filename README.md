@@ -45,7 +45,7 @@
 | File Miner          | Scans a folder for file type mismatches and metadata |
 | Hash It             | Generates MD5, SHA1, and SHA256 hashes for a single file |
 | Hash Check          | Checks if a given hash exists in a provided hash set file |
-| Threat Intel Query  | Multi-source hash, URL, and IP lookup. Hash sources: VirusTotal, MalwareBazaar, OTX, MetaDefender, Hybrid Analysis, Triage, FileScan.IO, Malshare, ObjectiveSee. URL sources: VirusTotal, Google Safe Browsing, plus urlscan.io and ScanMalware (opt-in). IP sources: VirusTotal, OTX, GreyNoise. Downloads samples from MalwareBazaar or Triage. GUI adds file-to-hash and QR code decode → URL lookup. |
+| Threat Intel Query  | Multi-source hash, URL, and IP lookup. Hash sources: VirusTotal, MalwareBazaar, OTX, MetaDefender, Hybrid Analysis, Triage, FileScan.IO, Malshare, ObjectiveSee. URL sources: VirusTotal, Google Safe Browsing, plus urlscan.io, ScanMalware and NetAPI (opt-in). IP sources: VirusTotal, OTX, GreyNoise, plus NetAPI (opt-in). Downloads samples from MalwareBazaar or Triage. GUI adds file-to-hash and QR code decode → URL lookup. |
 | mStrings            | Extracts strings from a file — including Mach-O binaries and `.app` bundles — applies regex and Sigma rules, maps to MITRE ATT&CK, identifies filesystem/network IOCs, and includes built-in MITRE Technique lookup |
 | mzhash              | Recursively hashes files with MZ headers using MD5 — ideal for gold build or known-bad corpus generation |
 | mzcount             | Recursively counts files by format (MZ, ZIP, PDF, etc.) using header/YARA detection |
@@ -67,7 +67,7 @@
 
 Code Sign Check, Mach-O Info, mStrings, and Plist Analyzer auto-resolve a `.app` bundle's main executable (via `CFBundleExecutable`, falling back to the sole binary in `Contents/MacOS/`) — point them at the bundle directly. Run those four together against a bundle or binary with `./mac_stack.sh`. More Mac-specific detections are planned for upcoming releases.
 
-*Threat Intel Query supports optional API keys for VirusTotal, MalwareBazaar, OTX, and additional sources. Sources without configured keys are skipped automatically. Keyless sources that send lookups to a third party (urlscan.io, ScanMalware) stay off until you opt in. See [Keyless sources](docs/coretools/tiquery.md#keyless-sources-are-opt-in).*
+*Threat Intel Query supports optional API keys for VirusTotal, MalwareBazaar, OTX, and additional sources. Sources without configured keys are skipped automatically. Keyless sources that send lookups to a third party (urlscan.io, ScanMalware, NetAPI) stay off until you opt in. See [Keyless sources](docs/coretools/tiquery.md#keyless-sources-are-opt-in).*
 
 ---
 

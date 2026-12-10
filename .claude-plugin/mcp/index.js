@@ -187,11 +187,11 @@ const TOOLS = [
       'Hashes: MalwareBazaar, VirusTotal, AlienVault OTX, MetaDefender, Hybrid Analysis, ' +
       'FileScan, Malshare, Triage, Objective-See. IPs (IPv4/IPv6, defanged accepted): ' +
       'VirusTotal (detections, AS owner, country), OTX (pulses), and GreyNoise (known ' +
-      'internet scanner vs. known benign service such as a cloud or CDN address). ' +
-      'URLs: VirusTotal, urlscan.io, Google Safe Browsing, ScanMalware. Private and reserved IPs, and URLs ' +
+      'internet scanner vs. known benign service such as a cloud or CDN address), plus NetAPI (attacked ' +
+      'NetAPI honeypot sensors). URLs: VirusTotal, urlscan.io, Google Safe Browsing, ScanMalware, NetAPI. Private and reserved IPs, and URLs ' +
       'with internal hosts, are refused. Keyed sources are queried only with an API key in ' +
-      'api/*.txt. Keyless urlscan.io and ScanMalware are opt-in (the user enables them in MalChela; ' +
-      'urlscan.io receives the full URL, ScanMalware the host name) — do not pass them in sources ' +
+      'api/*.txt. Keyless urlscan.io, ScanMalware and NetAPI are opt-in (the user enables them in MalChela; ' +
+      'urlscan.io receives the full URL, ScanMalware the host name, NetAPI the IP address or host name) — do not pass them in sources ' +
       'unless the user asks for it.',
     inputSchema: {
       type: 'object',
@@ -199,7 +199,7 @@ const TOOLS = [
         hash:    { type: 'string', description: 'MD5/SHA1/SHA256 hash, IP address, or http(s) URL to query' },
         sources: {
           type: 'string',
-          description: 'Comma-separated source IDs (hashes: mb,vt,otx,md,ha,fs,ms,tr,os; IPs: vt,otx,gn; URLs: vt,urlscan,gsb,sm). Default: every source for the input type that has a key, plus keyless sources the user has opted in to',
+          description: 'Comma-separated source IDs (hashes: mb,vt,otx,md,ha,fs,ms,tr,os; IPs: vt,otx,gn,netapi; URLs: vt,urlscan,gsb,sm,netapi). Default: every source for the input type that has a key, plus keyless sources the user has opted in to',
         },
       },
       required: ['hash'],

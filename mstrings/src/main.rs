@@ -5,6 +5,7 @@ fn is_gui_mode() -> bool {
 use std::fs::File;
 use std::io::{self, BufReader, Write, Read};
 use sha2::{Sha256, Digest};
+use blake2::{Blake2b, digest::consts::U5};
 use common_ui::styled_line;
 use common_config::get_output_dir;
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
@@ -268,6 +269,45 @@ fn is_valid_base58check_address(s: &str) -> bool {
     &round2[0..4] == checksum
 }
 
+// Same idea for the Hardcoded Nano (XNO) address rule: a Nano address is
+// "nano_" (or the legacy "xrb_") + 60 base32 characters, the first 52 encoding
+// the 32-byte public key (after 4 zero padding bits) and the last 8 a 5-byte
+// Blake2b checksum of that key, stored byte-reversed. Decode and verify it so
+// only real addresses fire, not any string of the right shape.
+fn is_valid_nano_address(s: &str) -> bool {
+    const ALPHABET: &[u8] = b"13456789abcdefghijkmnopqrstuwxyz";
+
+    let Some(body) = s.strip_prefix("nano_").or_else(|| s.strip_prefix("xrb_")) else {
+        return false;
+    };
+    if body.len() != 60 {
+        return false;
+    }
+    let mut bits: Vec<bool> = Vec::with_capacity(300);
+    for c in body.bytes() {
+        let Some(v) = ALPHABET.iter().position(|&a| a == c) else {
+            return false; // not Nano's base32 alphabet
+        };
+        for i in (0..5).rev() {
+            bits.push((v >> i) & 1 == 1);
+        }
+    }
+    let to_bytes = |bits: &[bool]| -> Vec<u8> {
+        bits.chunks(8)
+            .map(|byte| byte.iter().fold(0u8, |acc, &b| (acc << 1) | b as u8))
+            .collect()
+    };
+    // 52 chars = 260 bits: 4 padding bits (must be zero) + 256-bit public key.
+    if bits[..4].iter().any(|&b| b) {
+        return false;
+    }
+    let public_key = to_bytes(&bits[4..260]);
+    let checksum = to_bytes(&bits[260..300]);
+    let mut expected = Blake2b::<U5>::digest(&public_key).to_vec();
+    expected.reverse();
+    expected == checksum
+}
+
 // Defang a network IOC before display — standard analyst practice, and the
 // same reasoning that already applies to the Analyze rollup: a rendered/
 // displayed URL that reads exactly like a live clickable link is the wrong
@@ -515,6 +555,11 @@ impl Mstrings {
                         && !is_valid_base58check_address(found.as_str())
                     {
                         continue; // shape matched but checksum didn't — not a real address
+                    }
+                    if rule_name == "Hardcoded Nano (XNO) address"
+                        && !is_valid_nano_address(found.as_str())
+                    {
+                        continue; // shape matched but Blake2b checksum didn't — not a real address
                     }
                     if seen_rules.insert((rule_name.clone(), found.as_str().to_string(), technique_id.clone())) {
                         new_matches.push(Match {
@@ -2158,5 +2203,36 @@ mod detection_file_tests {
         assert!(hits("HardcodedPrivateIPAddress", "192.168.0.1"));
         assert!(!hits("HardcodedPrivateIPAddress", "192.168.0.0"));
         assert!(!hits("HardcodedPrivateIPAddress", "147.75.70.221"));
+    }
+}
+
+#[cfg(test)]
+mod nano_address_tests {
+    use super::*;
+
+    #[test]
+    fn real_nano_addresses_pass_the_checksum() {
+        assert!(is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"));
+        assert!(is_valid_nano_address("xrb_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"));
+        assert!(is_valid_nano_address("nano_1111111111111111111111111111111111111111111111111111hifc8npp"));
+    }
+
+    #[test]
+    fn right_shape_wrong_checksum_is_rejected() {
+        // last checksum character changed
+        assert!(!is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr1"));
+        // one public-key character changed
+        assert!(!is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3".replacen("3t6k", "3t6m", 1).as_str()));
+        // too short, unknown prefix, character outside the alphabet
+        assert!(!is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr"));
+        assert!(!is_valid_nano_address("ban_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"));
+        assert!(!is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohl3"));
+    }
+
+    #[test]
+    fn detections_yaml_regex_matches_a_nano_address() {
+        let re = Regex::new(r"\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\b").unwrap();
+        let m = re.find("pay to nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3 now").unwrap().unwrap();
+        assert!(is_valid_nano_address(m.as_str()));
     }
 }

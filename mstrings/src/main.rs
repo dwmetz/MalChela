@@ -510,7 +510,14 @@ impl Mstrings {
             // T1082). The report groups these back into one row per rule.
             let mut seen_rules: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
             for (regex, rule_name, tactic, technique, technique_id) in &compiled_rules {
-                if let Ok(Some(found)) = regex.find(&m.matched_str) {
+                // Try each match in turn, not just the first: a checksum-gated
+                // rule (Bitcoin) can see a shape match that fails its checksum
+                // ahead of a real address in the same string, and checking only
+                // the first match missed the real one. The first match that
+                // passes is reported; every other rule still stops at its first
+                // match, as before.
+                for found in regex.find_iter(&m.matched_str) {
+                    let Ok(found) = found else { break };
                     if rule_name == "Hardcoded Bitcoin address (P2PKH/P2SH)"
                         && !is_valid_base58check_address(found.as_str())
                     {
@@ -530,6 +537,7 @@ impl Mstrings {
                         });
                         any_match = true;
                     }
+                    break;
                 }
             }
             if !any_match {
@@ -2158,5 +2166,21 @@ mod detection_file_tests {
         assert!(hits("HardcodedPrivateIPAddress", "192.168.0.1"));
         assert!(!hits("HardcodedPrivateIPAddress", "192.168.0.0"));
         assert!(!hits("HardcodedPrivateIPAddress", "147.75.70.221"));
+    }
+
+    // A checksum-gated rule used to check only the first regex match in a
+    // string, so a shape match that failed the checksum hid a real address
+    // after it. Every match is tried now; the first valid one is reported.
+    #[test]
+    fn checksum_gated_rule_checks_every_match() {
+        const BTC: &str = "Hardcoded Bitcoin address (P2PKH/P2SH)";
+        let real = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+        let bad = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"; // last character changed
+        assert_eq!(techniques_for(real, BTC), vec!["T1486"]);
+        assert!(techniques_for(bad, BTC).is_empty());
+        assert_eq!(techniques_for(&format!("{bad} or {real}"), BTC), vec!["T1486"]);
+        // Still one hit per rule per string, even with two real addresses.
+        let real2 = "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy";
+        assert_eq!(techniques_for(&format!("{real} {real2}"), BTC), vec!["T1486"]);
     }
 }

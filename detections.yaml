@@ -1582,6 +1582,32 @@ BitcoinAddressP2PKH:
       tactics: ["Impact"]
 
 
+NanoAddress:
+  title: "Hardcoded Nano (XNO) address"
+  id: "ransom-xno-address-001"
+  status: "experimental"
+  description: "Detects a Nano (XNO) address (nano_ or legacy xrb_ prefix followed by 60 base32 characters) embedded as a plain string, the same way the Bitcoin rule above catches a hardcoded payment address in ransom notes, extortion payloads and clipboard hijackers. As with the Bitcoin rule, the regex only narrows by shape; mstrings (see is_valid_nano_address in mstrings/src/main.rs) decodes the match and verifies its Blake2b-40 checksum over the public key before the rule is allowed to fire."
+  references:
+    - "https://docs.nano.org/integration-guides/the-basics/#account-public-address"
+  author: MalChela contributors
+  date: 2026-12-23
+  logsource:
+    category: file_event
+    product: any
+  detection:
+    strings:
+      - "\\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\\b"
+  falsepositives:
+    - "Donation addresses in open-source software, and Nano wallet or node software that embeds well-known addresses (mstrings verifies the checksum and skips the burn address, so random strings do not fire)"
+  level: high
+  tags:
+    - attack.t1486
+  mitre:
+    - technique_id: "T1486"
+      technique_name: "Data Encrypted for Impact"
+      tactics: ["Impact"]
+
+
 StringEncodingObfuscation:
   title: "String Encoding / Obfuscation"
   id: "obfuscation-encoding-002"

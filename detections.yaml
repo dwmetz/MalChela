@@ -1598,7 +1598,7 @@ NanoAddress:
     strings:
       - "\\b(?:nano|xrb)_[13][13-9a-km-uw-z]{59}\\b"
   falsepositives:
-    - "None expected — mstrings verifies the address checksum in code before this rule is allowed to fire"
+    - "Donation addresses in open-source software, and Nano wallet or node software that embeds well-known addresses (mstrings verifies the checksum and skips the burn address, so random strings do not fire)"
   level: high
   tags:
     - attack.t1486

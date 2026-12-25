@@ -302,6 +302,9 @@ fn is_valid_nano_address(s: &str) -> bool {
         return false;
     }
     let public_key = to_bytes(&bits[4..260]);
+    if public_key.iter().all(|&b| b == 0) {
+        return false; // burn address, not a payment address
+    }
     let checksum = to_bytes(&bits[260..300]);
     let mut expected = Blake2b::<U5>::digest(&public_key).to_vec();
     expected.reverse();
@@ -2141,6 +2144,16 @@ mod detection_file_tests {
         assert_eq!(ids, vec!["T1106", "T1129"]);
     }
 
+    // The checksum gate is keyed on the rule title, so go through the full
+    // rule path: a real address reports T1486, a bad-checksum one nothing.
+    #[test]
+    fn nano_rule_fires_only_on_a_valid_checksum() {
+        let rule = "Hardcoded Nano (XNO) address";
+        assert_eq!(techniques_for("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3", rule), vec!["T1486"]);
+        assert!(techniques_for("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr1", rule).is_empty());
+        assert!(techniques_for("nano_1111111111111111111111111111111111111111111111111111hifc8npp", rule).is_empty());
+    }
+
     #[test]
     fn single_technique_rule_reports_once() {
         assert_eq!(techniques_for("nltest /domain_trusts", "Domain Trust Discovery"), vec!["T1482"]);
@@ -2214,7 +2227,12 @@ mod nano_address_tests {
     fn real_nano_addresses_pass_the_checksum() {
         assert!(is_valid_nano_address("nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"));
         assert!(is_valid_nano_address("xrb_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3"));
-        assert!(is_valid_nano_address("nano_1111111111111111111111111111111111111111111111111111hifc8npp"));
+    }
+
+    #[test]
+    fn burn_address_is_not_reported() {
+        // all-zero public key: a constant in Nano wallet and node software
+        assert!(!is_valid_nano_address("nano_1111111111111111111111111111111111111111111111111111hifc8npp"));
     }
 
     #[test]
